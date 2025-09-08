@@ -59,8 +59,8 @@ For new features or improvements, please discuss your idea by opening an issue. 
 
 ```bash
 # Clone your fork
-git clone git@github.com:onlineapps/agent-registry-client.git
-cd agent-registry-client
+git clone git@github.com:onlineapps/agent-cookbook.git
+cd agent-cookbook
 
 # Install dependencies
 npm install

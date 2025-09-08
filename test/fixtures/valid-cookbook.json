@@ -1,0 +1,33 @@
+{
+  "version": "1.0.0",
+  "api_input": {
+    "customer": "ACME Corp",
+    "amount": 1000,
+    "currency": "USD"
+  },
+  "steps": [
+    {
+      "id": "step1",
+      "type": "task",
+      "service": "invoice_service",
+      "input": {
+        "customer": "api_input.customer",
+        "amount": "api_input.amount"
+      },
+      "output": {
+        "invoice_id": "this.invoice_id",
+        "total": "this.total_amount"
+      },
+      "retry": {
+        "maxAttempts": 3,
+        "delayMs": 2000
+      },
+      "timeoutMs": 10000
+    },
+    {
+      "id": "step2",
+      "type": "wait",
+      "durationMs": 1000
+    }
+  ]
+}

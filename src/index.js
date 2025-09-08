@@ -1,27 +1,60 @@
+'use strict';
+
 /**
- * index.js
- *
- * Main entry point for the agent-registry-client module.
- * Exports ServiceRegistryClient and the full set of events.
- *
- * @module @onlineapps/agent-registry-client
+ * @module @onlineapps/connector-cookbook
+ * 
+ * Main entry point for the connector-cookbook module.
+ * Provides parser and validator for workflow cookbook JSON format.
  */
 
-// Core client
-const { ServiceRegistryClient } = require('./registryClient');
-// Events for use with EventEmitter
-const EVENTS = require('./events');
+const { 
+  parseCookbookFromFile, 
+  parseCookbookFromObject 
+} = require('./parser/cookbookParser');
+
+const { 
+  validateCookbook, 
+  CookbookValidationError 
+} = require('./parser/cookbookValidator');
 
 module.exports = {
   /**
-   * Class for registering a service and sending heartbeats to the central registry.
-   * @type {typeof ServiceRegistryClient}
+   * Parse and validate cookbook from a JSON file
+   * @type {Function}
    */
-  ServiceRegistryClient,
-
+  parseCookbookFromFile,
+  
   /**
-   * Constant containing the list of events emitted by ServiceRegistryClient.
-   * @type {Object}
+   * Parse and validate cookbook from a JavaScript object
+   * @type {Function}
    */
-  EVENTS
+  parseCookbookFromObject,
+  
+  /**
+   * Validate a cookbook object against the schema
+   * @type {Function}
+   */
+  validateCookbook,
+  
+  /**
+   * Custom error class for cookbook validation errors
+   * @type {Class}
+   */
+  CookbookValidationError,
+  
+  /**
+   * Convenience class for backwards compatibility
+   */
+  CookbookParser: {
+    fromFile: parseCookbookFromFile,
+    fromObject: parseCookbookFromObject
+  },
+  
+  /**
+   * Convenience class for backwards compatibility
+   */
+  CookbookValidator: {
+    validate: validateCookbook,
+    ValidationError: CookbookValidationError
+  }
 };

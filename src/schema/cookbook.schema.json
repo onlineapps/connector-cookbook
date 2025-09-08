@@ -1,0 +1,280 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "required": ["steps"],
+  "additionalProperties": true,
+  "properties": {
+    "version": {
+      "type": "string"
+    },
+    "api_input": {
+      "type": "object"
+    },
+    "steps": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/definitions/Step"
+      }
+    }
+  },
+  "definitions": {
+    "Step": {
+      "type": "object",
+      "required": ["id", "type"],
+      "oneOf": [
+        { "$ref": "#/definitions/TaskStep" },
+        { "$ref": "#/definitions/ForeachStep" },
+        { "$ref": "#/definitions/ForkJoinStep" },
+        { "$ref": "#/definitions/SwitchStep" },
+        { "$ref": "#/definitions/SubWorkflowStep" },
+        { "$ref": "#/definitions/WaitStep" },
+        { "$ref": "#/definitions/DispatchStep" }
+      ]
+    },
+    "TaskStep": {
+      "type": "object",
+      "required": ["id", "type", "service", "input", "output"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "type": {
+          "type": "string",
+          "const": "task"
+        },
+        "service": {
+          "type": "string",
+          "minLength": 1
+        },
+        "input": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "output": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "retry": {
+          "$ref": "#/definitions/Retry"
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "ForeachStep": {
+      "type": "object",
+      "required": ["id", "type", "iterator", "body"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "type": {
+          "type": "string",
+          "const": "foreach"
+        },
+        "iterator": {
+          "type": "string",
+          "minLength": 1
+        },
+        "body": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/definitions/Step"
+          }
+        },
+        "output": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "ForkJoinStep": {
+      "type": "object",
+      "required": ["id", "type", "branches", "join"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "type": {
+          "type": "string",
+          "const": "fork_join"
+        },
+        "branches": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/definitions/Step"
+          }
+        },
+        "join": {
+          "type": "object",
+          "required": ["strategy", "output"],
+          "additionalProperties": false,
+          "properties": {
+            "strategy": {
+              "type": "string",
+              "const": "merge"
+            },
+            "output": {
+              "type": "object",
+              "minProperties": 1,
+              "additionalProperties": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        }
+      }
+    },
+    "SwitchStep": {
+      "type": "object",
+      "required": ["id", "type", "expression", "cases"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "type": {
+          "type": "string",
+          "const": "switch"
+        },
+        "expression": {
+          "type": "string",
+          "minLength": 1
+        },
+        "cases": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": {
+            "$ref": "#/definitions/Step"
+          }
+        },
+        "default": {
+          "$ref": "#/definitions/Step"
+        }
+      }
+    },
+    "SubWorkflowStep": {
+      "type": "object",
+      "required": ["id", "type", "input", "steps"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "type": {
+          "type": "string",
+          "const": "sub_workflow"
+        },
+        "input": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "steps": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/definitions/Step"
+          }
+        }
+      }
+    },
+    "WaitStep": {
+      "type": "object",
+      "required": ["id", "type", "durationMs"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "type": {
+          "type": "string",
+          "const": "wait"
+        },
+        "durationMs": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "DispatchStep": {
+      "type": "object",
+      "required": ["id", "type", "method", "target", "input"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "type": {
+          "type": "string",
+          "const": "dispatch"
+        },
+        "method": {
+          "type": "string",
+          "const": "webhook"
+        },
+        "target": {
+          "type": "string",
+          "format": "uri"
+        },
+        "input": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "retry": {
+          "$ref": "#/definitions/Retry"
+        }
+      }
+    },
+    "Retry": {
+      "type": "object",
+      "required": ["maxAttempts", "delayMs"],
+      "additionalProperties": false,
+      "properties": {
+        "maxAttempts": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "delayMs": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    }
+  }
+}

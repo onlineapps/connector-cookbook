@@ -1,0 +1,180 @@
+{
+    "version": "1.0.0",                         # Version of the workflow schema X.X.X
+    "api_input": {                              # Input parameters for the API call
+      "customer": "ACME Corp.",         
+      "amount": 1000,
+      "currency": "USD",
+      "requested_formats": ["html", "pdf"],     
+      "items": [
+        { "sku": "A1", "qty": 2 },
+        { "sku": "B2", "qty": 1 }
+      ],
+      "priority": "high",
+      "order_details": {
+        "order_id": "ORD-123",
+        "date": "2025-06-01"
+      }
+    },
+    "general_workflow": [                               # Steps in the workflow  
+      {                                         # typical step structure
+        "step": "1",                            # Unique identifier for the step ("1", "A", etc.)
+        "type": "task",                         # Type of the step (task, foreach, fork_join, sub_workflow, switch, wait, dispatch) 
+        "service": "invoice_service",           # Service and its queue to be called
+        "input_mapping": {                      # Mapping of input parameters to the service  
+          "customer": "api_input.customer",
+          "amount": "api_input.amount",
+          "currency": "api_input.currency"
+        },
+        "output_schema": {                      # Schema of the output from the service 
+          "invoice_id": "this.invoice_id",      # Reference to the output field, "this" refers to the current step's output
+          "total_amount": "this.total_amount"
+        },
+        "retry": {                              # Retry configuration for the step 
+          "max_attempts": 3,                    # Maximum number of retry attempts 
+          "delay": 2000                         # Delay between retries in milliseconds
+        },
+        "timeout": 10000                        # Timeout for the step in milliseconds
+      },
+      {                                         # Foreach step to process each item in the input array 
+        "step": "B",
+        "type": "foreach",
+        "input_iterator": "api_input.items",    # Input for the foreach loop, in case of an array
+        "workflow": [     
+          {
+            "step": "2.1",
+            "type": "task",
+            "service": "item_processing_service",
+            "input_mapping": {
+              "invoice_id": "parent.previous.result.invoice_id",    # Reference to the parent and previous step's output
+              "item": "foreach.item"            # Reference to the current item in the foreach loop
+            },
+            "output_schema": {  
+              "processed_item": "this.result"
+            }
+          }
+        ],
+        "output_mapping": {
+            "items": "foreach.processed_item"  # Output schema for the foreach step}
+      },
+      {
+        "step": "3X",
+        "type": "fork_join",
+        "fork": [
+          {
+            "service": "template_service",
+            "queue": "template.generate",
+            "input_mapping": {
+              "invoice_id": "workflow_steps[0].result.invoice_id",
+              "customer": "api_input.customer"
+            },
+            "output_schema": {
+              "generated_html": "template_service.generated_html"
+            }
+          },
+          {
+            "service": "analytics_service",
+            "queue": "analytics.process",
+            "input_mapping": {
+              "invoice_id": "workflow_steps[0].result.invoice_id",
+              "amount": "workflow_steps[0].result.total_amount"
+            },
+            "output_schema": {
+              "analytics_report": "analytics_service.report"
+            }
+          }
+        ],
+        "join": {
+          "strategy": "merge",
+          "result_mapping": {
+            "combined_html": ["fork[0].generated_html"],
+            "analytics": ["fork[1].analytics_report"]
+          }
+        }
+      },
+      {
+        "step": "4",
+        "type": "switch",
+        "expression": "api_input.priority",
+        "cases": {
+          "high": {
+            "service": "priority_service",
+            "queue": "priority.process",
+            "input_mapping": {
+              "invoice_id": "workflow_steps[0].result.invoice_id",
+              "priority_flag": "api_input.priority"
+            },
+            "output_schema": {
+              "priority_result": "priority_service.result"
+            }
+          },
+          "low": {
+            "service": "standard_service",
+            "queue": "standard.process",
+            "input_mapping": {
+              "invoice_id": "workflow_steps[0].result.invoice_id"
+            },
+            "output_schema": {
+              "standard_result": "standard_service.result"
+            }
+          }
+        },
+        "default": {
+          "service": "fallback_service",
+          "queue": "fallback.process",
+          "input_mapping": {
+            "invoice_id": "workflow_steps[0].result.invoice_id"
+          },
+          "output_schema": {
+            "fallback_result": "fallback_service.result"
+          }
+        }
+      },
+      {
+        "step": "5",
+        "type": "sub_workflow",
+        "workflow_id": "generate_invoice_pdf",
+        "parameters": {
+          "invoice_id": "workflow_steps[0].result.invoice_id",
+          "html_content": "workflow_steps[3].result.combined_html"
+        }
+      },
+      {
+        "step": "6",
+        "type": "wait",
+        "duration": 30000,
+        "message": "Čekání 30 s než se vygeneruje PDF na úložišti"
+      },
+      {
+        "step": "7",
+        "type": "task",
+        "service": "pdf_service",
+        "queue": "pdf.convert",
+        "input_mapping": {
+          "html": "workflow_steps[3].result.combined_html",
+          "invoice_id": "workflow_steps[0].result.invoice_id"
+        },
+        "output_schema": {
+          "pdf_url": "pdf_service.pdf_url"
+        },
+        "retry": {
+          "max_attempts": 2,
+          "delay": 1000
+        }
+      },
+      {
+        "step": "7",
+        "type": "dispatch",
+        "method": "webhook",
+        "target": "https://client.example.com/webhook",
+        "input_mapping": {
+          "html": "workflow_steps[3].result.combined_html",
+          "invoice_id": "workflow_steps[0].result.invoice_id"
+        },
+        "retry": {
+          "max_attempts": 2,
+          "delay": 1000
+        }
+      }
+    ]
+  }
+  

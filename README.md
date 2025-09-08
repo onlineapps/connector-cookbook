@@ -1,103 +1,181 @@
-# @onlineapps/agent-registry-client
+# @onlineapps/connector-cookbook
 
-[![Build Status](https://img.shields.io/github/actions/workflow/status/onlineapps/agent-registry-client/nodejs.yml?branch=main)](https://github.com/onlineapps/agent-registry-client/actions)
-[![Coverage Status](https://codecov.io/gh/onlineapps/agent-registry-client/branch/main/graph/badge.svg)](https://codecov.io/gh/onlineapps/agent-registry-client)
-[![npm version](https://img.shields.io/npm/v/@onlineapps/agent-registry-client)](https://www.npmjs.com/package/@onlineapps/agent-registry-client)
-
-> A lightweight client for microservice registration, heartbeat, and API description exchange via RabbitMQ.
+> Parser and validator for workflow cookbook JSON format - enables microservice orchestration and workflow definition
 
 ## 🚀 Features
 
-* Automatic queue management (`workflow`, `<serviceName>.registry`, `api_services_queue`, `registry_office`)
-* Periodic heartbeat messages with metadata
-* API description request/response flow
-* Event-driven API using `EventEmitter`
-* Fully configurable via environment variables or constructor options
+* **JSON Schema validation** with strict type checking
+* **Recursive step validation** for nested workflows  
+* **Support for multiple step types**: task, foreach, fork_join, switch, sub_workflow, wait, dispatch
+* **Unique ID validation** across all nested steps
+* **Comprehensive error messages** for debugging
+* **Parse from file or object**
 
 ## 📦 Installation
 
 ```bash
-npm install @onlineapps/agent-registry-client
+npm install @onlineapps/connector-cookbook
 # or
-yarn add @onlineapps/agent-registry-client
+yarn add @onlineapps/connector-cookbook
 ```
 
 ## 🔧 Quick Start
 
-```js
-// Load environment, if using .env
-require('dotenv').config();
+```javascript
+const { 
+  parseCookbookFromFile, 
+  parseCookbookFromObject 
+} = require('@onlineapps/connector-cookbook');
 
-const { ServiceRegistryClient, EVENTS } = require('@onlineapps/agent-registry-client');
+// Parse from file
+const cookbook = parseCookbookFromFile('./workflow.json');
 
-const client = new ServiceRegistryClient({
-  amqpUrl: process.env.AMQP_URL,
-  serviceName: 'invoicing',
-  version: '1.0.0'
-});
-
-// Listen for API description requests
-client.on(EVENTS.API_DESCRIPTION_REQUEST, async () => {
-  const apiSpec = await loadOpenApiSpec();
-  await client.sendApiDescription(apiSpec);
-});
-
-// Initialize and start heartbeats
-await client.init();
-client.startHeartbeat();
-
-// Graceful shutdown
-process.on('SIGINT', async () => {
-  await client.close();
-  process.exit(0);
+// Parse from object
+const cookbook = parseCookbookFromObject({
+  version: "1.0.0",
+  steps: [
+    {
+      id: "step1",
+      type: "task",
+      service: "invoice_service",
+      input: { "customer": "api_input.customer" },
+      output: { "invoice_id": "this.invoice_id" }
+    }
+  ]
 });
 ```
 
-## 📄 Configuration
+## 📖 Cookbook Structure
 
-Configuration can be provided via environment variables or constructor options:
-
-| Variable             | Description                                   | Default              |
-| -------------------- | --------------------------------------------- | -------------------- |
-| `AMQP_URL`           | RabbitMQ connection string (required)         | —                    |
-| `SERVICE_NAME`       | Logical name of your service (required)       | —                    |
-| `SERVICE_VERSION`    | Service version in SemVer format (required)   | —                    |
-| `HEARTBEAT_INTERVAL` | Interval in ms between heartbeats             | `10000`              |
-| `API_QUEUE`          | Queue name for heartbeat/API messages         | `api_services_queue` |
-| `REGISTRY_QUEUE`     | Queue name for registry requests/descriptions | `registry_office`    |
-
-## 🛠️ API Reference
-
-See [docs/api.md](https://github.com/onlineapps/agent-registry-client/blob/main/docs/api.md) for full details on classes, methods, and events.
-
-## 📖 Documentation
-
-* Architecture overview: [docs/architecture.md](https://github.com/onlineapps/agent-registry-client/blob/main/docs/architecture.md)
-* API reference: [docs/api.md](https://github.com/onlineapps/agent-registry-client/blob/main/docs/api.md)
-* Examples: [examples/basicUsage.js](https://github.com/onlineapps/agent-registry-client/blob/main/examples/basicUsage.js)
-
-## ✅ Testing
-
-```bash
-# Run unit and integration tests
-yarn test
-# or
-npm test
+### Basic Example
+```json
+{
+  "version": "1.0.0",
+  "api_input": {
+    "customer": "ACME Corp",
+    "amount": 1000
+  },
+  "steps": [
+    {
+      "id": "invoice_step",
+      "type": "task",
+      "service": "invoice_service",
+      "input": {
+        "customer": "api_input.customer",
+        "amount": "api_input.amount"
+      },
+      "output": {
+        "invoice_id": "this.invoice_id"
+      },
+      "retry": {
+        "maxAttempts": 3,
+        "delayMs": 2000
+      }
+    }
+  ]
+}
 ```
 
-## 🎨 Coding Standards
+## 📚 Step Types
 
-* **Linting**: ESLint (Airbnb style)
-* **Formatting**: Prettier
-* **Testing**: Jest
+### Task Step
+Execute a service task with input/output mapping:
+```json
+{
+  "id": "task1",
+  "type": "task",
+  "service": "my_service",
+  "input": { "key": "value" },
+  "output": { "result": "this.result" },
+  "retry": { "maxAttempts": 3, "delayMs": 1000 },
+  "timeoutMs": 5000
+}
+```
 
-## 🤝 Contributing
+### Foreach Step
+Iterate over an array:
+```json
+{
+  "id": "foreach1",
+  "type": "foreach",
+  "iterator": "api_input.items",
+  "body": [
+    {
+      "id": "process_item",
+      "type": "task",
+      "service": "item_processor",
+      "input": { "item": "foreach.item" },
+      "output": { "processed": "this.result" }
+    }
+  ]
+}
+```
 
-Please read [CONTRIBUTING.md](https://github.com/onlineapps/agent-registry-client/blob/main/CONTRIBUTING.md) for details on submitting issues and pull requests.
+### Fork-Join Step
+Execute parallel branches:
+```json
+{
+  "id": "parallel1",
+  "type": "fork_join",
+  "branches": [
+    { "id": "branch1", "type": "task", ... },
+    { "id": "branch2", "type": "task", ... }
+  ],
+  "join": {
+    "strategy": "merge",
+    "output": { "combined": "branches.results" }
+  }
+}
+```
 
-## 📜 License
+### Switch Step
+Conditional branching:
+```json
+{
+  "id": "switch1",
+  "type": "switch",
+  "expression": "api_input.priority",
+  "cases": {
+    "high": { "id": "high_priority", "type": "task", ... },
+    "low": { "id": "low_priority", "type": "task", ... }
+  },
+  "default": { "id": "default_case", "type": "task", ... }
+}
+```
 
-This project is licensed under the MIT License. See [LICENSE](https://github.com/onlineapps/agent-registry-client/blob/main/LICENSE) for details.
+### Wait Step
+Delay execution:
+```json
+{
+  "id": "wait1",
+  "type": "wait",
+  "durationMs": 5000
+}
+```
 
+### Dispatch Step
+Webhook dispatch:
+```json
+{
+  "id": "webhook1",
+  "type": "dispatch",
+  "method": "webhook",
+  "target": "https://api.example.com/webhook",
+  "input": { "data": "value" },
+  "retry": { "maxAttempts": 2, "delayMs": 1000 }
+}
+```
 
-xxxxx
+## 🔍 Validation Rules
+
+- All steps must have unique `id` values
+- Required fields vary by step type
+- `retry.maxAttempts` must be ≥ 1
+- `retry.delayMs` must be ≥ 0
+- `timeoutMs` must be ≥ 1
+- String maps must have at least one non-empty value
+- No additional properties allowed (strict mode)
+
+## 📝 License
+
+MIT

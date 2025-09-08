@@ -1,0 +1,169 @@
+{
+  "version": "1.0.0",
+  "api_input": {
+    "customer": "ACME Corp.",
+    "amount": 1000,
+    "currency": "USD",
+    "requested_formats": ["html", "pdf"],
+    "items": [
+      { "sku": "A1", "qty": 2 },
+      { "sku": "B2", "qty": 1 }
+    ],
+    "priority": "high",
+    "order_details": {
+      "order_id": "ORD-123",
+      "date": "2025-06-01"
+    }
+  },
+  "workflow_steps": [
+    {
+      "step": "1",
+      "type": "task",
+      "service": "invoice_service",
+      "queue": "invoice.process",
+      "input_mapping": {
+        "customer": "api_input.customer",
+        "amount": "api_input.amount",
+        "currency": "api_input.currency"
+      },
+      "output_schema": {
+        "invoice_id": "invoice_service.invoice_id",
+        "total_amount": "invoice_service.total_amount"
+      },
+      "retry": {
+        "max_attempts": 3,
+        "delay": 2000
+      },
+      "timeout": 10000
+    },
+    {
+      "step": "2",
+      "type": "foreach",
+      "iterator": "api_input.items",
+      "steps": [
+        {
+          "step": "2.1",
+          "type": "task",
+          "service": "item_processing_service",
+          "queue": "item.process",
+          "input_mapping": {
+            "invoice_id": "workflow_steps[0].result.invoice_id",
+            "item": "foreach.item"
+          },
+          "output_schema": {
+            "processed_item": "item_processing_service.result"
+          }
+        }
+      ]
+    },
+    {
+      "step": "3",
+      "type": "fork_join",
+      "fork": [
+        {
+          "service": "template_service",
+          "queue": "template.generate",
+          "input_mapping": {
+            "invoice_id": "workflow_steps[0].result.invoice_id",
+            "customer": "api_input.customer"
+          },
+          "output_schema": {
+            "generated_html": "template_service.generated_html"
+          }
+        },
+        {
+          "service": "analytics_service",
+          "queue": "analytics.process",
+          "input_mapping": {
+            "invoice_id": "workflow_steps[0].result.invoice_id",
+            "amount": "workflow_steps[0].result.total_amount"
+          },
+          "output_schema": {
+            "analytics_report": "analytics_service.report"
+          }
+        }
+      ],
+      "join": {
+        "strategy": "merge",
+        "result_mapping": {
+          "combined_html": ["fork[0].generated_html"],
+          "analytics": ["fork[1].analytics_report"]
+        }
+      }
+    },
+    {
+      "step": "4",
+      "type": "switch",
+      "expression": "api_input.priority",
+      "cases": {
+        "high": {
+          "service": "priority_service",
+          "queue": "priority.process",
+          "input_mapping": {
+            "invoice_id": "workflow_steps[0].result.invoice_id",
+            "priority_flag": "api_input.priority"
+          },
+          "output_schema": {
+            "priority_result": "priority_service.result"
+          }
+        },
+        "low": {
+          "service": "standard_service",
+          "queue": "standard.process",
+          "input_mapping": {
+            "invoice_id": "workflow_steps[0].result.invoice_id"
+          },
+          "output_schema": {
+            "standard_result": "standard_service.result"
+          }
+        }
+      },
+      "default": {
+        "service": "fallback_service",
+        "queue": "fallback.process",
+        "input_mapping": {
+          "invoice_id": "workflow_steps[0].result.invoice_id"
+        },
+        "output_schema": {
+          "fallback_result": "fallback_service.result"
+        }
+      }
+    },
+    {
+      "step": "5",
+      "type": "sub_workflow",
+      "workflow_id": "generate_invoice_pdf",
+      "parameters": {
+        "invoice_id": "workflow_steps[0].result.invoice_id",
+        "html_content": "workflow_steps[3].result.combined_html"
+      }
+    },
+    {
+      "step": "6",
+      "type": "wait",
+      "duration": 30000,
+      "message": "Čekání 30 s než se vygeneruje PDF na úložišti"
+    },
+    {
+      "step": "7",
+      "type": "task",
+      "service": "pdf_service",
+      "queue": "pdf.convert",
+      "input_mapping": {
+        "html": "workflow_steps[3].result.combined_html",
+        "invoice_id": "workflow_steps[0].result.invoice_id"
+      },
+      "output_schema": {
+        "pdf_url": "pdf_service.pdf_url"
+      },
+      "retry": {
+        "max_attempts": 2,
+        "delay": 1000
+      }
+    }
+  ],
+  "final_delivery": {
+    "method": "webhook",
+    "target": "https://client.example.com/webhook"
+  }
+}
